@@ -55,7 +55,7 @@ export function usePhotoFileDrop(onFile: (file: File) => Promise<void> | void) {
   };
 }
 
-export function getEffectiveImageUrl(slot: PhotoSlot): string | undefined {
+function getEffectiveImageUrl(slot: PhotoSlot): string | undefined {
   const version = slot.updatedAt ? `?v=${slot.updatedAt}` : '';
   if (slot.rawImageDataUrl) return slot.rawImageDataUrl;
   if (slot.rawImagePath) return `${import.meta.env.BASE_URL}${slot.rawImagePath}${version}`;

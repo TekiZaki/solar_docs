@@ -198,7 +198,7 @@ export async function createReportOnServer(
   }
 }
 
-function sanitizeStateForSave(reportState: MaintenanceReportState): MaintenanceReportState {
+export function sanitizeStateForSave(reportState: MaintenanceReportState): MaintenanceReportState {
   const cleanSlots: typeof reportState.photoSlots = {};
   for (const [id, slot] of Object.entries(reportState.photoSlots)) {
     // If the slot has an imagePath on the server, strip out rawImageDataUrl and imageDataUrl

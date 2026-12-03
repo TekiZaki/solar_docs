@@ -17,6 +17,7 @@ import {
 } from '../../lib/dateUtils';
 import { CameraModal } from './CameraModal';
 import { CopyPhotoSlotModal } from './CopyPhotoSlotModal';
+import { PhotoEditorModal } from './PhotoEditorModal';
 import { usePhotoFileDrop, usePhotoGestures } from './usePhotoGestures';
 import {
   copyPhotoCellToClipboard,
@@ -301,6 +302,7 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
 
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isCopyModalOpen, setIsCopyModalOpen] = useState(false);
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isPasting, setIsPasting] = useState(false);
   const [isCopying, setIsCopying] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
@@ -621,7 +623,19 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
                   {isPasting ? 'Menempel...' : 'Tempel'}
                 </button>
               </div>
-              <div className="flex items-center justify-center">
+              <div className="flex items-center justify-center gap-1.5">
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsEditorOpen(true);
+                  }}
+                  className="pointer-events-auto bg-slate-900 hover:bg-slate-800 text-white text-xs px-3 py-1.5 rounded font-medium shadow-sm transition"
+                  title="Edit foto (kecerahan, kontras, putar, potong)"
+                >
+                  Edit
+                </button>
                 <button
                   type="button"
                   onPointerDown={(e) => e.stopPropagation()}
@@ -755,6 +769,24 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
           sourceSlot={slot}
           sourcePreviewUrl={previewSrc}
           onClose={() => setIsCopyModalOpen(false)}
+        />
+      )}
+
+      {isEditorOpen && previewSrc && (
+        <PhotoEditorModal
+          key={`${slot.id}-${slot.updatedAt ?? 0}`}
+          isOpen={isEditorOpen}
+          imageSrc={effectiveImageUrl || previewSrc}
+          slotLabel={slot.caption.trim() || slot.mediaTarget.replace(/^media\//, '')}
+          isFitted={Boolean(slot.isFitted)}
+          onClose={() => setIsEditorOpen(false)}
+          onSave={async (rendered34DataUrl, editedRawDataUrl) => {
+            await setPhotoSlotDataUrl(slot.id, rendered34DataUrl, editedRawDataUrl, {
+              isFitted: Boolean(slot.isFitted),
+              panX: 0,
+              panY: 0,
+            });
+          }}
         />
       )}
     </div>

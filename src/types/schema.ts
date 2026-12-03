@@ -150,6 +150,7 @@ export interface MaintenanceReportState {
   technicalRecommendations?: TechnicalRecommendationItem[];
   analysisNarrative?: AnalysisNarrative;
   hidePVAnalisis?: boolean;
+  hideAcFreqAndGround?: boolean;
   hideFieldComparisonTable?: boolean;
   hiddenPhases?: MaintenancePhaseKey[];
   customFileName?: string;

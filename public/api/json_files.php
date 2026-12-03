@@ -9,21 +9,12 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/_common.php';
+
 $isCli = (php_sapi_name() === 'cli');
 
 if (!$isCli) {
-    header('Content-Type: application/json; charset=utf-8');
-    header('Access-Control-Allow-Origin: *');
-    header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    header('Access-Control-Allow-Headers: Content-Type, Accept');
-    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-    header('Pragma: no-cache');
-    header('Expires: 0');
-
-    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
-        http_response_code(200);
-        exit;
-    }
+    sendJsonCorsHeaders('GET, POST, PUT, PATCH, DELETE, OPTIONS');
 }
 
 $dataRootRaw = __DIR__ . '/../data';
@@ -49,39 +40,6 @@ function respondError(string $message, int $status = 400, bool $isCli = false): 
         exit(1);
     }
     respondJson(['error' => $message], $status, false);
-}
-
-function readFileLocked(string $filePath) {
-    $fp = @fopen($filePath, 'rb');
-    if ($fp === false) {
-        return false;
-    }
-    flock($fp, LOCK_SH);
-    $contents = stream_get_contents($fp);
-    flock($fp, LOCK_UN);
-    fclose($fp);
-    return $contents;
-}
-
-function writeFileAtomic(string $filePath, string $contents): bool {
-    $dir = dirname($filePath);
-    if (!is_dir($dir)) {
-        mkdir($dir, 0777, true);
-    }
-    $tmp = tempnam($dir, 'jf_');
-    if ($tmp === false) {
-        return false;
-    }
-    if (file_put_contents($tmp, $contents, LOCK_EX) === false) {
-        @unlink($tmp);
-        return false;
-    }
-    @chmod($tmp, 0644);
-    if (!rename($tmp, $filePath)) {
-        @unlink($tmp);
-        return false;
-    }
-    return true;
 }
 
 function normalizeRelativeJsonPath(string $raw): string {

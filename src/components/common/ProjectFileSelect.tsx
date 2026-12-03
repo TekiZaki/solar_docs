@@ -8,6 +8,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import type { ReportSummary } from '../../context/reportContextInstance';
+import { SearchInput } from './SearchInput';
 
 interface ProjectFileSelectProps {
   reports: ReportSummary[];
@@ -29,28 +30,21 @@ export const ProjectFileSelect: React.FC<ProjectFileSelectProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const selectedReport = reports.find((r) => r.id === selectedId);
 
   useEffect(() => {
-    if (isOpen) {
-      searchInputRef.current?.focus();
-    } else {
+    const close = () => {
+      setIsOpen(false);
       setSearchQuery('');
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
+    };
     const handleOutsideClick = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
+        close();
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsOpen(false);
-      }
+      if (e.key === 'Escape') close();
     };
     if (isOpen) {
       document.addEventListener('mousedown', handleOutsideClick);
@@ -85,6 +79,7 @@ export const ProjectFileSelect: React.FC<ProjectFileSelectProps> = ({
           setIsOpen((prev) => {
             const next = !prev;
             if (next) onOpen?.();
+            else setSearchQuery('');
             return next;
           });
         }}
@@ -128,39 +123,12 @@ export const ProjectFileSelect: React.FC<ProjectFileSelectProps> = ({
       {isOpen && (
         <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-300 rounded-lg shadow-xl z-50 overflow-hidden text-xs">
           <div className="p-2 border-b border-slate-200 bg-slate-50">
-            <div className="relative">
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari lokasi atau ID berkas..."
-                className="w-full h-8 pl-8 pr-7 text-xs rounded border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900 transition"
-              />
-              <svg
-                className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M21 21l-4.35-4.35m1.35-5.65a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1"
-                  title="Hapus pencarian"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
+            <SearchInput
+              autoFocus
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Cari lokasi atau ID berkas..."
+            />
           </div>
 
           <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">

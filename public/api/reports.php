@@ -12,19 +12,8 @@ ini_set('memory_limit', '256M');
 ini_set('post_max_size', '100M');
 ini_set('upload_max_filesize', '100M');
 
-header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Accept, X-Sync-Key');
-header('Access-Control-Allow-Private-Network: true');
-header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-header('Pragma: no-cache');
-header('Expires: 0');
-
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit;
-}
+require_once __DIR__ . '/_common.php';
+sendJsonCorsHeaders('GET, POST, OPTIONS', 'X-Sync-Key');
 
 $dataDir = __DIR__ . '/../data/reports';
 if (!is_dir($dataDir)) {
@@ -180,42 +169,6 @@ function isLockedByOtherDevice(string $locksDir, string $reportId, string $devic
         return $lock;
     }
     return null;
-}
-
-function sanitizeId(string $raw): string {
-    $clean = preg_replace('/[^a-zA-Z0-9_-]/', '_', trim($raw));
-    return trim($clean, '_');
-}
-
-// readers hold a shared lock so they never see a half-written file
-function readFileLocked(string $filePath) {
-    $fp = @fopen($filePath, 'rb');
-    if ($fp === false) {
-        return false;
-    }
-    flock($fp, LOCK_SH);
-    $contents = stream_get_contents($fp);
-    flock($fp, LOCK_UN);
-    fclose($fp);
-    return $contents;
-}
-
-// temp file plus rename keeps the old JSON intact until the new one is complete
-function writeFileAtomic(string $filePath, string $contents): bool {
-    $tmp = tempnam(dirname($filePath), 'wr_');
-    if ($tmp === false) {
-        return false;
-    }
-    if (file_put_contents($tmp, $contents, LOCK_EX) === false) {
-        @unlink($tmp);
-        return false;
-    }
-    @chmod($tmp, 0644);
-    if (!rename($tmp, $filePath)) {
-        @unlink($tmp);
-        return false;
-    }
-    return true;
 }
 
 $method = $_SERVER['REQUEST_METHOD'];

@@ -21,6 +21,135 @@ import {
   getDatasheetPresetForChecklist,
 } from '../../lib/inverterDatasheet';
 
+import type { ElectricalMeasurement, PVDatasheet } from '../../types/schema';
+
+const DATASHEET_FIELDS: Array<{ key: keyof Omit<PVDatasheet, 'numberOfModules'>; label: string }> = [
+  { key: 'nominalPower', label: 'Nominal Power + 5%' },
+  { key: 'ratedVoltageVmp', label: 'Rated Voltage (Vmp)' },
+  { key: 'openCircuitVoltageVoc', label: 'Open Circuit Voltage (Voc) + 5%' },
+  { key: 'ratedCurrentImp', label: 'Rated Current (Imp)' },
+  { key: 'shortCircuitCurrentIsc', label: 'Short Circuit Current (Isc) + 5%' },
+  { key: 'maximumSystemVoltage', label: 'Maximum System Voltage' },
+];
+
+interface ComparisonTableProps {
+  title: string;
+  items: ElectricalMeasurement[];
+  isPreHidden: boolean;
+  isPostHidden: boolean;
+  toggleLabel?: string;
+  toggleActive?: boolean;
+  onToggle?: () => void;
+  isRowExcluded?: (m: ElectricalMeasurement) => boolean;
+  editableStandard?: boolean;
+  onUpdateStandard?: (id: string, standard: string) => void;
+}
+
+const ComparisonTable: React.FC<ComparisonTableProps> = ({
+  title,
+  items,
+  isPreHidden,
+  isPostHidden,
+  toggleLabel,
+  toggleActive,
+  onToggle,
+  isRowExcluded,
+  editableStandard,
+  onUpdateStandard,
+}) => (
+  <div className="border border-black rounded-lg overflow-hidden">
+    <div className="bg-blue-100 px-3 py-2 font-semibold text-xs text-slate-800 border-b border-black flex items-center justify-between gap-2">
+      <span>{title}</span>
+      {onToggle && toggleLabel && (
+        <button
+          type="button"
+          onClick={onToggle}
+          className={`text-[11px] font-medium px-2 py-0.5 rounded border transition-colors ${
+            toggleActive
+              ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200'
+              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+          }`}
+        >
+          {toggleLabel}
+        </button>
+      )}
+    </div>
+    <table className="w-full text-xs text-left">
+      <thead className="bg-slate-50 text-slate-600 border-b border-black">
+        <tr>
+          <th className="py-2 px-3 w-16">NO</th>
+          <th className="py-2 px-3">PARAMETER</th>
+          <th className="py-2 px-3 w-24">BEFORE</th>
+          <th className="py-2 px-3 w-24">AFTER</th>
+          <th className="py-2 px-3 w-24">STANDARD</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100">
+        {items.map((m) => {
+          const isExcluded = isRowExcluded ? isRowExcluded(m) : Boolean(m.excludeFromDocx);
+          return (
+            <tr
+              key={m.id}
+              className={
+                isExcluded
+                  ? 'bg-slate-100 text-slate-400 opacity-60'
+                  : 'hover:bg-slate-50/50'
+              }
+            >
+              <td className="py-2 px-3 font-mono text-slate-500">{m.no}</td>
+              <td className={`py-2 px-3 ${isExcluded ? 'text-slate-400' : 'text-slate-800'}`}>
+                {m.parameter}
+                {isExcluded && (
+                  <span className="ml-2 text-[10px] font-medium text-slate-500 bg-slate-200 px-1.5 py-0.5 rounded">
+                    Non-DOCX
+                  </span>
+                )}
+              </td>
+              <td className={`py-2 px-3 font-mono font-medium ${isExcluded || isPreHidden ? 'text-slate-400 bg-slate-100' : 'text-slate-700 bg-slate-50/50'}`}>
+                {isPreHidden ? (
+                  '-'
+                ) : (
+                  m.hasilBefore || (
+                    <span className="text-slate-400 italic">
+                      ({EXAMPLE_MEASUREMENTS[m.id]?.before || '-'})
+                    </span>
+                  )
+                )}
+              </td>
+              <td className={`py-2 px-3 font-mono font-semibold ${isExcluded || isPostHidden ? 'text-slate-400 bg-slate-100' : 'text-emerald-700 bg-emerald-50/30'}`}>
+                {isPostHidden ? (
+                  '-'
+                ) : (
+                  m.hasilAfter || (
+                    <span className="text-slate-400 font-normal italic">
+                      ({EXAMPLE_MEASUREMENTS[m.id]?.after || '-'})
+                    </span>
+                  )
+                )}
+              </td>
+              {editableStandard ? (
+                <td className="py-1.5 px-3 font-mono text-slate-500 bg-slate-50/30">
+                  <input
+                    type="text"
+                    value={m.standard ?? ''}
+                    onChange={(e) => onUpdateStandard?.(m.id, e.target.value)}
+                    placeholder="Std"
+                    className="w-full text-xs font-mono px-2 py-1 rounded border border-gray-400 bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  />
+                </td>
+              ) : (
+                <td className="py-2 px-3 font-mono text-slate-500 bg-slate-50/30">
+                  {AC_STANDARD_VALUES[m.id] ?? ''}
+                </td>
+              )}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+);
+
 export const PhaseAnalysis: React.FC = () => {
   const {
     state,
@@ -28,6 +157,7 @@ export const PhaseAnalysis: React.FC = () => {
     updateDatasheet,
     updateSTCRow,
     setHidePVAnalisis,
+    setHideAcFreqAndGround,
     setHideFieldComparisonTable,
   } = useReport();
 
@@ -36,7 +166,6 @@ export const PhaseAnalysis: React.FC = () => {
   const isPostHidden = hiddenPhases.has('post_measure');
 
   const dcItems = state.measurements.filter((m) => m.id.startsWith('dc_'));
-  const displayedDcItems = dcItems;
   const acItems = state.measurements.filter((m) => m.id.startsWith('ac_') || m.id.startsWith('ground_'));
 
   const analysis = useMemo(() => computePVAnalysis(state), [state]);
@@ -106,149 +235,52 @@ export const PhaseAnalysis: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* DC Comparison */}
-          <div className="border border-black rounded-lg overflow-hidden">
-            <div className="bg-blue-100 px-3 py-2 font-semibold text-xs text-slate-800 border-b border-black flex items-center justify-between gap-2">
-              <span>
-                {state.hidePVAnalisis
-                  ? '1. PANEL DC COMBINER BOX (Vmp & Imp)'
-                  : '1. PANEL DC COMBINER BOX (Vmp, Imp & Voc)'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setHidePVAnalisis(!state.hidePVAnalisis)}
-                className={`text-[11px] font-medium px-2 py-0.5 rounded border transition-colors ${
-                  state.hidePVAnalisis
-                    ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                {state.hidePVAnalisis
-                  ? 'Sertakan PV Analisis di DOCX'
-                  : 'Kecualikan PV Analisis dari DOCX'}
-              </button>
-            </div>
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 border-b border-black">
-                <tr>
-                  <th className="py-2 px-3 w-16">NO</th>
-                  <th className="py-2 px-3">PARAMETER</th>
-                  <th className="py-2 px-3 w-24">BEFORE</th>
-                  <th className="py-2 px-3 w-24">AFTER</th>
-                  <th className="py-2 px-3 w-24">STANDARD</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {displayedDcItems.map((m) => {
-                  const isExcluded =
-                    Boolean(m.excludeFromDocx) ||
-                    (Boolean(state.hidePVAnalisis) && m.id.startsWith('dc_voc_'));
-                  return (
-                  <tr
-                    key={m.id}
-                    className={
-                      isExcluded
-                        ? 'bg-slate-100 text-slate-400 opacity-60'
-                        : 'hover:bg-slate-50/50'
-                    }
-                  >
-                    <td className="py-2 px-3 font-mono text-slate-500">{m.no}</td>
-                    <td className={`py-2 px-3 ${isExcluded ? 'text-slate-400' : 'text-slate-800'}`}>
-                      {m.parameter}
-                      {isExcluded && (
-                        <span className="ml-2 text-[10px] font-medium text-slate-500 bg-slate-200 px-1.5 py-0.5 rounded">
-                          Non-DOCX
-                        </span>
-                      )}
-                    </td>
-                    <td className={`py-2 px-3 font-mono font-medium ${isExcluded || isPreHidden ? 'text-slate-400 bg-slate-100' : 'text-slate-700 bg-slate-50/50'}`}>
-                      {isPreHidden ? (
-                        '-'
-                      ) : (
-                        m.hasilBefore || (
-                          <span className="text-slate-400 italic">
-                            ({EXAMPLE_MEASUREMENTS[m.id]?.before || '-'})
-                          </span>
-                        )
-                      )}
-                    </td>
-                    <td className={`py-2 px-3 font-mono font-semibold ${isExcluded || isPostHidden ? 'text-slate-400 bg-slate-100' : 'text-emerald-700 bg-emerald-50/30'}`}>
-                      {isPostHidden ? (
-                        '-'
-                      ) : (
-                        m.hasilAfter || (
-                          <span className="text-slate-400 font-normal italic">
-                            ({EXAMPLE_MEASUREMENTS[m.id]?.after || '-'})
-                          </span>
-                        )
-                      )}
-                    </td>
-                    <td className="py-1.5 px-3 font-mono text-slate-500 bg-slate-50/30">
-                      <input
-                        type="text"
-                        value={m.standard ?? ''}
-                        onChange={(e) => updateMeasurement(m.id, { standard: e.target.value })}
-                        placeholder="Std"
-                        className="w-full text-xs font-mono px-2 py-1 rounded border border-gray-400 bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"
-                      />
-                    </td>
-                  </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ComparisonTable
+            title={
+              state.hidePVAnalisis
+                ? '1. PANEL DC COMBINER BOX (Vmp & Imp)'
+                : '1. PANEL DC COMBINER BOX (Vmp, Imp & Voc)'
+            }
+            items={dcItems}
+            isPreHidden={isPreHidden}
+            isPostHidden={isPostHidden}
+            toggleLabel={
+              state.hidePVAnalisis
+                ? 'Sertakan PV Analisis di DOCX'
+                : 'Kecualikan PV Analisis dari DOCX'
+            }
+            toggleActive={state.hidePVAnalisis}
+            onToggle={() => setHidePVAnalisis(!state.hidePVAnalisis)}
+            isRowExcluded={(m) =>
+              Boolean(m.excludeFromDocx) ||
+              (Boolean(state.hidePVAnalisis) && m.id.startsWith('dc_voc_'))
+            }
+            editableStandard
+            onUpdateStandard={(id, standard) => updateMeasurement(id, { standard })}
+          />
 
-          {/* AC & Grounding Comparison */}
-          <div className="border border-black rounded-lg overflow-hidden">
-            <div className="bg-blue-100 px-3 py-2 font-semibold text-xs text-slate-800 border-b border-black">
-              2. PANEL AC COMBINER BOX & GROUNDING
-            </div>
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 border-b border-black">
-                <tr>
-                  <th className="py-2 px-3 w-16">NO</th>
-                  <th className="py-2 px-3">PARAMETER</th>
-                  <th className="py-2 px-3 w-24">BEFORE</th>
-                  <th className="py-2 px-3 w-24">AFTER</th>
-                  <th className="py-2 px-3 w-24">STANDARD</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {acItems.map((m) => (
-                  <tr key={m.id} className="hover:bg-slate-50/50">
-                    <td className="py-2 px-3 font-mono text-slate-500">{m.no}</td>
-                    <td className="py-2 px-3 text-slate-800">{m.parameter}</td>
-                    <td className={`py-2 px-3 font-mono font-medium ${isPreHidden ? 'text-slate-400 bg-slate-100' : 'text-slate-700 bg-slate-50/50'}`}>
-                      {isPreHidden ? (
-                        '-'
-                      ) : (
-                        m.hasilBefore || (
-                          <span className="text-slate-400 italic">
-                            ({EXAMPLE_MEASUREMENTS[m.id]?.before || '-'})
-                          </span>
-                        )
-                      )}
-                    </td>
-                    <td className={`py-2 px-3 font-mono font-semibold ${isPostHidden ? 'text-slate-400 bg-slate-100' : 'text-emerald-700 bg-emerald-50/30'}`}>
-                      {isPostHidden ? (
-                        '-'
-                      ) : (
-                        m.hasilAfter || (
-                          <span className="text-slate-400 font-normal italic">
-                            ({EXAMPLE_MEASUREMENTS[m.id]?.after || '-'})
-                          </span>
-                        )
-                      )}
-                    </td>
-                    <td className="py-2 px-3 font-mono text-slate-500 bg-slate-50/30">
-                      {AC_STANDARD_VALUES[m.id] ?? ''}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ComparisonTable
+            title={
+              state.hideAcFreqAndGround
+                ? '2. PANEL AC COMBINER BOX'
+                : '2. PANEL AC COMBINER BOX & GROUNDING'
+            }
+            items={acItems}
+            isPreHidden={isPreHidden}
+            isPostHidden={isPostHidden}
+            toggleLabel={
+              state.hideAcFreqAndGround
+                ? 'Sertakan Frekuensi dan Tahanan Grounding di DOCX'
+                : 'Kecualikan Frekuensi dan Tahanan Grounding dari DOCX'
+            }
+            toggleActive={state.hideAcFreqAndGround}
+            onToggle={() => setHideAcFreqAndGround(!state.hideAcFreqAndGround)}
+            isRowExcluded={(m) =>
+              Boolean(m.excludeFromDocx) ||
+              (Boolean(state.hideAcFreqAndGround) &&
+                (m.id.startsWith('ac_freq') || m.id.startsWith('ground_')))
+            }
+          />
         </div>
       </div>
 
@@ -386,83 +418,20 @@ export const PhaseAnalysis: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Nominal Power + 5%
-            </label>
-            <input
-              type="text"
-              value={state.datasheet.nominalPower}
-              onChange={(e) => updateDatasheet({ nominalPower: e.target.value })}
-              placeholder={EXAMPLE_DATASHEET.nominalPower}
-              className="w-full text-xs font-mono px-3 py-2 rounded border border-gray-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Rated Voltage (Vmp)
-            </label>
-            <input
-              type="text"
-              value={state.datasheet.ratedVoltageVmp}
-              onChange={(e) => updateDatasheet({ ratedVoltageVmp: e.target.value })}
-              placeholder={EXAMPLE_DATASHEET.ratedVoltageVmp}
-              className="w-full text-xs font-mono px-3 py-2 rounded border border-gray-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Open Circuit Voltage (Voc) + 5%
-            </label>
-            <input
-              type="text"
-              value={state.datasheet.openCircuitVoltageVoc}
-              onChange={(e) => updateDatasheet({ openCircuitVoltageVoc: e.target.value })}
-              placeholder={EXAMPLE_DATASHEET.openCircuitVoltageVoc}
-              className="w-full text-xs font-mono px-3 py-2 rounded border border-gray-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Rated Current (Imp)
-            </label>
-            <input
-              type="text"
-              value={state.datasheet.ratedCurrentImp}
-              onChange={(e) => updateDatasheet({ ratedCurrentImp: e.target.value })}
-              placeholder={EXAMPLE_DATASHEET.ratedCurrentImp}
-              className="w-full text-xs font-mono px-3 py-2 rounded border border-gray-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Short Circuit Current (Isc) + 5%
-            </label>
-            <input
-              type="text"
-              value={state.datasheet.shortCircuitCurrentIsc}
-              onChange={(e) => updateDatasheet({ shortCircuitCurrentIsc: e.target.value })}
-              placeholder={EXAMPLE_DATASHEET.shortCircuitCurrentIsc}
-              className="w-full text-xs font-mono px-3 py-2 rounded border border-gray-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Maximum System Voltage
-            </label>
-            <input
-              type="text"
-              value={state.datasheet.maximumSystemVoltage}
-              onChange={(e) => updateDatasheet({ maximumSystemVoltage: e.target.value })}
-              placeholder={EXAMPLE_DATASHEET.maximumSystemVoltage}
-              className="w-full text-xs font-mono px-3 py-2 rounded border border-gray-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-            />
-          </div>
+          {DATASHEET_FIELDS.map((field) => (
+            <div key={field.key}>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {field.label}
+              </label>
+              <input
+                type="text"
+                value={state.datasheet[field.key]}
+                onChange={(e) => updateDatasheet({ [field.key]: e.target.value })}
+                placeholder={EXAMPLE_DATASHEET[field.key]}
+                className="w-full text-xs font-mono px-3 py-2 rounded border border-gray-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              />
+            </div>
+          ))}
         </div>
 
         <div className="pt-2 border-t border-slate-200">

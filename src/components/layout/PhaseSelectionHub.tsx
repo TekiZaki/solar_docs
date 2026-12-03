@@ -10,6 +10,7 @@
 import React from 'react';
 import { useReport } from '../../context/useReport';
 import type { MaintenancePhaseKey } from '../../types/schema';
+import { getPhasePhotoStats } from '../../constants/phases';
 
 export type { MaintenancePhaseKey };
 
@@ -77,12 +78,8 @@ export const PhaseSelectionHub: React.FC<PhaseSelectionHubProps> = ({
   const [migrateStatus, setMigrateStatus] = React.useState<{ text: string; error?: boolean } | null>(null);
 
   const hiddenSet = new Set<string>(state.hiddenPhases ?? []);
-
-  const getStats = (phaseKey: string) => {
-    const slots = Object.values(state.photoSlots).filter((s) => s.phaseKey === phaseKey);
-    const uploaded = slots.filter((s) => s.isUploaded).length;
-    return { uploaded, total: slots.length };
-  };
+  const getStats = (phaseKey: 'physical' | 'pre_measure' | 'cleaning' | 'post_measure') =>
+    getPhasePhotoStats(state.photoSlots, phaseKey);
 
   const activeSlots = Object.values(state.photoSlots).filter((s) => !hiddenSet.has(s.phaseKey));
   const totalUploaded = activeSlots.filter((s) => s.isUploaded).length;

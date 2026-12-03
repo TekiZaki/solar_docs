@@ -9,6 +9,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ElectricalMeasurement, MaintenanceReportState, PhotoSlot } from '../../types/schema';
 import { getPrePostSwapPreviewData, isPhotoSlotFilled } from '../../lib/phaseSwap';
+import { SearchInput } from '../common/SearchInput';
 
 interface PhaseSwapSectionProps {
   targetState: MaintenanceReportState | null;
@@ -369,38 +370,12 @@ export const PhaseSwapSection: React.FC<PhaseSwapSectionProps> = ({
         <div className="space-y-3">
           {/* Filter + Bulk Controls */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="relative flex-1 sm:max-w-xs">
-              <input
-                type="text"
-                value={photoQuery}
-                onChange={(e) => setPhotoQuery(e.target.value)}
-                placeholder="Cari keterangan PhotoCard..."
-                className="w-full h-8 pl-8 pr-7 text-xs rounded border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-              />
-              <svg
-                className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M21 21l-4.35-4.35m1.35-5.65a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
-              {photoQuery && (
-                <button
-                  type="button"
-                  onClick={() => setPhotoQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1"
-                  title="Hapus pencarian"
-                >
-                  &times;
-                </button>
-              )}
-            </div>
+            <SearchInput
+              value={photoQuery}
+              onChange={setPhotoQuery}
+              placeholder="Cari keterangan PhotoCard..."
+              className="relative flex-1 sm:max-w-xs"
+            />
 
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <button
@@ -537,38 +512,12 @@ export const PhaseSwapSection: React.FC<PhaseSwapSectionProps> = ({
         <div className="space-y-3">
           {/* Filter + Bulk Controls */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="relative flex-1 sm:max-w-xs">
-              <input
-                type="text"
-                value={measQuery}
-                onChange={(e) => setMeasQuery(e.target.value)}
-                placeholder="Cari parameter atau nilai..."
-                className="w-full h-8 pl-8 pr-7 text-xs rounded border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-              />
-              <svg
-                className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M21 21l-4.35-4.35m1.35-5.65a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
-              {measQuery && (
-                <button
-                  type="button"
-                  onClick={() => setMeasQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1"
-                  title="Hapus pencarian"
-                >
-                  &times;
-                </button>
-              )}
-            </div>
+            <SearchInput
+              value={measQuery}
+              onChange={setMeasQuery}
+              placeholder="Cari parameter atau nilai..."
+              className="relative flex-1 sm:max-w-xs"
+            />
 
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <button

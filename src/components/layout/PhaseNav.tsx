@@ -9,6 +9,7 @@
 
 import React from 'react';
 import { useReport } from '../../context/useReport';
+import { getPhasePhotoStats } from '../../constants/phases';
 
 export type PhaseTab =
   | 'general'
@@ -27,17 +28,11 @@ interface PhaseNavProps {
 export const PhaseNav: React.FC<PhaseNavProps> = ({ currentTab, onSelectTab }) => {
   const { state } = useReport();
 
-  const getPhasePhotoCount = (phaseKey: string) => {
-    const slots = Object.values(state.photoSlots).filter((s) => s.phaseKey === phaseKey);
-    const uploaded = slots.filter((s) => s.isUploaded).length;
-    return { uploaded, total: slots.length };
-  };
-
-  const generalStats = getPhasePhotoCount('general');
-  const physicalStats = getPhasePhotoCount('physical');
-  const preStats = getPhasePhotoCount('pre_measure');
-  const clnStats = getPhasePhotoCount('cleaning');
-  const postStats = getPhasePhotoCount('post_measure');
+  const generalStats = getPhasePhotoStats(state.photoSlots, 'general');
+  const physicalStats = getPhasePhotoStats(state.photoSlots, 'physical');
+  const preStats = getPhasePhotoStats(state.photoSlots, 'pre_measure');
+  const clnStats = getPhasePhotoStats(state.photoSlots, 'cleaning');
+  const postStats = getPhasePhotoStats(state.photoSlots, 'post_measure');
 
   const hiddenSet = new Set<string>(state.hiddenPhases ?? []);
 

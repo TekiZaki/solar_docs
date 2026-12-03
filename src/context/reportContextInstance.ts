@@ -19,7 +19,6 @@ import type {
   PVDatasheet,
   STCDataRow,
   DamageItem, TechnicalRecommendationItem,
-  RecommendationItem,
 } from '../types/schema';
 import type { ReportLockInfo } from '../lib/reportApi';
 import type { SwapPrePostOptions } from '../lib/phaseSwap';
@@ -112,10 +111,8 @@ export interface ReportContextType {
   updateTechnicalRecommendation: (id: string, fields: Partial<TechnicalRecommendationItem>) => void;
   deleteTechnicalRecommendation: (id: string) => void;
   setTechnicalRecommendations: (items: TechnicalRecommendationItem[]) => void;
-  addRecommendation: () => void;
-  updateRecommendation: (id: string, fields: Partial<RecommendationItem>) => void;
-  deleteRecommendation: (id: string) => void;
   setHidePVAnalisis: (hide: boolean) => void;
+  setHideAcFreqAndGround: (hide: boolean) => void;
   setHideFieldComparisonTable: (hide: boolean) => void;
   setPhaseHidden: (phase: MaintenancePhaseKey, hidden: boolean) => void;
   setCustomFileName: (fileName: string) => void;

@@ -39,8 +39,6 @@ export function useReportLock(
 
   useEffect(() => {
     if (!currentReportId || !lockActive) {
-      setIsLockedByOther(false);
-      setLockOwner(null);
       wasLockedRef.current = false;
       return;
     }
@@ -79,12 +77,13 @@ export function useReportLock(
     };
   }, [currentReportId, lockActive, deviceId, deviceName, onRemoteUpdate]);
 
+  const activeLock = Boolean(currentReportId && lockActive);
   return {
     deviceId,
     deviceName,
     setDeviceName,
     setLockActive,
-    isLockedByOther,
-    lockOwner,
+    isLockedByOther: activeLock && isLockedByOther,
+    lockOwner: activeLock ? lockOwner : null,
   };
 }

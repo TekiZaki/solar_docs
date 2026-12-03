@@ -25,6 +25,7 @@ import { MissingItemsModal } from './components/common/MissingItemsModal';
 import { ScrollButtons } from './components/common/ScrollButtons';
 import { ResetPage } from './components/pages/ResetPage';
 import { JsonExplorerPage } from './components/pages/JsonExplorerPage';
+import { PHASE_SLUGS, SLUG_TO_PHASE, getPhaseTitle } from './constants/phases';
 import { useReport } from './context/useReport';
 import { isRunningLocalHost } from './lib/crossReportPhotoCopy';
 
@@ -32,19 +33,6 @@ type ViewMode = 'home' | 'general_info' | 'phase_select' | 'active_phase' | 'set
 
 const RAW_BASE = import.meta.env.BASE_URL || '/';
 const NORMALIZED_BASE = RAW_BASE.endsWith('/') ? RAW_BASE : `${RAW_BASE}/`;
-
-const PHASE_SLUGS: Record<MaintenancePhaseKey, string> = {
-  physical: 'pengecekan_kondisi',
-  pre_measure: 'pengukuran_pra',
-  cleaning: 'pembersihan',
-  post_measure: 'pengukuran_pasca',
-  analysis: 'analisa_performa',
-  damage_rec: 'kesimpulan_rekomendasi',
-};
-
-const SLUG_TO_PHASE: Record<string, MaintenancePhaseKey> = Object.fromEntries(
-  Object.entries(PHASE_SLUGS).map(([k, v]) => [v, k as MaintenancePhaseKey])
-);
 
 function parseRouteFromPath(pathname: string): { view: ViewMode; phase?: MaintenancePhaseKey } {
   let rel = pathname;
@@ -256,23 +244,6 @@ export const AppContent: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [saveReportNow]);
 
-  const getPhaseTitle = (phase: MaintenancePhaseKey): string => {
-    switch (phase) {
-      case 'physical':
-        return 'II.I. Pengecekan Kondisi Instalasi';
-      case 'pre_measure':
-        return 'II.II. Pengukuran Pra Pembersihan';
-      case 'cleaning':
-        return 'II.III. Pembersihan';
-      case 'post_measure':
-        return 'II.IV. Pengukuran Pasca Pembersihan';
-      case 'analysis':
-        return 'III. Analisa Performa';
-      case 'damage_rec':
-        return 'IV. Kesimpulan & Rekomendasi';
-    }
-  };
-
   const handleSelectTabFromNav = (tab: PhaseTab) => {
     if (tab === 'general') {
       setCurrentView('general_info');
@@ -449,7 +420,7 @@ export const AppContent: React.FC = () => {
         </main>
 
         <footer className="border-t border-slate-200 bg-white py-4 px-6 text-xs text-slate-400 text-center">
-          V 0.5.4
+          V 0.5.5
         </footer>
 
         <ScrollButtons />

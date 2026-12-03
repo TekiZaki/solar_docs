@@ -42,6 +42,7 @@ export function createDefaultState(): MaintenanceReportState {
     recommendations: DEFAULT_RECOMMENDATIONS,
     technicalRecommendations: [],
     hidePVAnalisis: false,
+    hideAcFreqAndGround: false,
     hideFieldComparisonTable: false,
     hiddenPhases: [],
     customFileName: `${DEFAULT_REPORT_ID}.docx`,
@@ -96,6 +97,7 @@ export function mergeStateWithSlots(parsed: Partial<MaintenanceReportState> & { 
       : [],
     analysisNarrative: parsed.analysisNarrative,
     hidePVAnalisis: Boolean(parsed.hidePVAnalisis),
+    hideAcFreqAndGround: Boolean(parsed.hideAcFreqAndGround),
     hideFieldComparisonTable: Boolean(parsed.hideFieldComparisonTable),
     hiddenPhases: Array.isArray(parsed.hiddenPhases)
       ? (parsed.hiddenPhases.filter((p): p is MaintenancePhaseKey => typeof p === 'string'))

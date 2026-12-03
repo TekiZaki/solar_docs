@@ -127,7 +127,7 @@ export function captureVideoFrameTo34(
   return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-export function readFileAsDataUrl(file: File): Promise<string> {
+function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);

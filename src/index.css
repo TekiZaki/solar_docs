@@ -47,3 +47,52 @@ input, textarea, select {
 ::-webkit-scrollbar-thumb:hover {
   background: #64748b;
 }
+
+/* Native top-layer modal containment and brand-consistent range inputs */
+dialog.photo-editor-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.photo-editor-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.photo-editor-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(15, 23, 42, 0.55);
+}
+
+.editor-range {
+  accent-color: #0f172a;
+}
+
+@supports not (accent-color: #0f172a) {
+  .editor-range {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 9999px;
+    background: #cbd5e1;
+  }
+
+  .editor-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: #0f172a;
+    cursor: pointer;
+  }
+
+  .editor-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 9999px;
+    background: #0f172a;
+    cursor: pointer;
+  }
+}

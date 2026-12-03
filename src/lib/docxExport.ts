@@ -14,9 +14,9 @@ import { AC_STANDARD_VALUES } from '../constants/defaultData';
 import { updateConclusionWithLocation, formatIndoNumber, resolveWilayah } from './calculations';
 import { computePVAnalysis, formatTrimmedIndo, getSTCTableRows } from './pvAnalysis';
 import { injectCustomPhotos } from './docxCustomPhotos';
-import { cleanPhotoTableCells } from './docxCleanup';
+import { cleanPhotoTableCells, W_NS } from './docxCleanup';
 
-export const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+export { W_NS };
 
 function getValOrEmpty(val: string | undefined): string {
   if (!val || !val.trim()) return 'Empty';
@@ -77,7 +77,7 @@ function setParagraphText(p: Element, text: string, allowBlank = false) {
   }
 }
 
-export function dataUrlToUint8Array(dataUrl: string): Uint8Array {
+function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   const base64 = dataUrl.split(',')[1];
   const binary = atob(base64);
   const len = binary.length;
@@ -234,7 +234,50 @@ function updateDrawingCaption(
   }
 }
 
-function updatePhotoCaptionsAndDates(tables: HTMLCollectionOf<Element>, state: MaintenanceReportState) {
+function removeCellBordersAndShading(tc: Element): void {
+  const doc = tc.ownerDocument;
+  let tcPr = tc.getElementsByTagNameNS(W_NS, 'tcPr')[0];
+  if (!tcPr) {
+    tcPr = doc.createElementNS(W_NS, 'w:tcPr');
+    tc.insertBefore(tcPr, tc.firstChild);
+  }
+  const existingShd = Array.from(tcPr.getElementsByTagNameNS(W_NS, 'shd'));
+  for (const s of existingShd) tcPr.removeChild(s);
+
+  const existingBorders = Array.from(tcPr.getElementsByTagNameNS(W_NS, 'tcBorders'));
+  for (const b of existingBorders) tcPr.removeChild(b);
+
+  const borders = doc.createElementNS(W_NS, 'w:tcBorders');
+  for (const side of ['top', 'left', 'bottom', 'right'] as const) {
+    const edge = doc.createElementNS(W_NS, `w:${side}`);
+    edge.setAttribute('w:val', 'nil');
+    borders.appendChild(edge);
+  }
+  tcPr.appendChild(borders);
+}
+
+function updatePhotoCaptionsAndDates(
+  xmlDoc: Document,
+  tables: HTMLCollectionOf<Element>,
+  state: MaintenanceReportState
+) {
+  // General/cover photos outside tables (e.g. slot_001 / rId11)
+  const allDrawings = Array.from(xmlDoc.getElementsByTagNameNS(W_NS, 'drawing'));
+  for (const drawing of allDrawings) {
+    const blip =
+      drawing.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip')[0] ||
+      drawing.getElementsByTagName('a:blip')[0] ||
+      drawing.querySelector('*|blip');
+    const embed =
+      blip?.getAttribute('r:embed') ||
+      blip?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed');
+    if (!embed) continue;
+    const meta = PHOTO_SLOTS_CATALOG.find((s) => s.rId === embed && s.phaseKey === 'general');
+    if (meta && state.photoSlots[meta.id]?.excludeFromDocx) {
+      drawing.parentNode?.removeChild(drawing);
+    }
+  }
+
   for (let tIdx = 0; tIdx < tables.length; tIdx++) {
     const tbl = tables[tIdx];
     const rows = tbl.getElementsByTagNameNS(W_NS, 'tr');
@@ -271,8 +314,11 @@ function updatePhotoCaptionsAndDates(tables: HTMLCollectionOf<Element>, state: M
 
         const currentSlot = state.photoSlots[matchingSlotMeta.id];
         if (currentSlot?.excludeFromDocx) {
-          drawings[dIdx].parentNode?.removeChild(drawings[dIdx]);
-          updateDrawingCaption(capCells, dIdx, '', '');
+          // Non-general phase exclusions are removed & pruned in injectCustomPhotos while rIds remain intact
+          if (matchingSlotMeta.phaseKey === 'general') {
+            drawings[dIdx].parentNode?.removeChild(drawings[dIdx]);
+            updateDrawingCaption(capCells, dIdx, '', '');
+          }
           continue;
         }
 
@@ -367,96 +413,81 @@ function updateMeasurementTable(tbl: Element, state: MaintenanceReportState, isA
     ? []
     : state.measurements.filter((m) => m.id.startsWith('dc_voc_') && !m.excludeFromDocx);
 
+  const hideFreqGround = Boolean(state.hideAcFreqAndGround);
+  const clearAcCells = (cells: HTMLCollectionOf<Element>, startIdx: number) => {
+    for (let c = startIdx; c < cells.length; c++) {
+      setTcText(cells[c], '', true);
+      removeCellBordersAndShading(cells[c]);
+    }
+  };
+
   // AC side first: extra DC row insertions below shift live row indices,
   // so fixed-index AC writes must happen while the template layout is intact
   const acMap: Record<number, string> = {
     2: 'ac_v_rn', 3: 'ac_v_sn', 4: 'ac_v_tn', 5: 'ac_v_ng', 6: 'ac_v_rs', 7: 'ac_v_rt',
     8: 'ac_v_st', 9: 'ac_i_r', 10: 'ac_i_s', 11: 'ac_i_t', 12: 'ac_freq', 16: 'ground_r',
   };
-  for (const [rIdx, mId] of Object.entries(acMap)) {
-    const row = mRows[parseInt(rIdx)];
-    if (row) {
+  for (const [rIdxStr, mId] of Object.entries(acMap)) {
+    const row = mRows[parseInt(rIdxStr, 10)];
+    if (!row) continue;
+    const cells = row.getElementsByTagNameNS(W_NS, 'tc');
+    const item = state.measurements.find((m) => m.id === mId);
+    const isExcluded =
+      Boolean(item?.excludeFromDocx) ||
+      (hideFreqGround && (mId.startsWith('ac_freq') || mId.startsWith('ground_')));
+    if (cells.length >= 7) {
+      if (isExcluded) {
+        clearAcCells(cells, 4);
+      } else if (item) {
+        setTcText(cells[6], pickHasil(item));
+      }
+    }
+  }
+  if (hideFreqGround) {
+    for (const rIdx of [14, 15]) {
+      const row = mRows[rIdx];
+      if (row) clearAcCells(row.getElementsByTagNameNS(W_NS, 'tc'), 4);
+    }
+  }
+
+  const fillDcGroup = (
+    startRowIdx: number,
+    count: number,
+    items: typeof vmpItems,
+    templateCells: HTMLCollectionOf<Element>
+  ) => {
+    if (templateCells.length < 3) return;
+    for (let i = 0; i < count; i++) {
+      const row = mRows[startRowIdx + i];
+      if (!row) continue;
       const cells = row.getElementsByTagNameNS(W_NS, 'tc');
-      const item = state.measurements.find((m) => m.id === mId);
-      if (item && cells.length >= 7) {
-        if (item.excludeFromDocx) {
-          setTcText(cells[4], '', true);
-          setTcText(cells[5], '', true);
-          setTcText(cells[6], '', true);
-        } else {
-          setTcText(cells[6], isAfter ? item.hasilAfter : item.hasilBefore);
-        }
-      }
+      if (cells.length < 3) continue;
+      const item = items[i];
+      applyCellFromTemplate(cells[0], templateCells[0], item ? item.no : '', !item);
+      applyCellFromTemplate(cells[1], templateCells[1], item ? item.parameter : '', !item);
+      applyCellFromTemplate(cells[2], templateCells[2], item ? pickHasil(item) : '', true);
     }
-  }
+  };
 
-  // Fixed Vmp rows 3-5 carry the first three items with their saved NO / parameter labels
-  for (let i = 0; i < 3; i++) {
-    const row = mRows[3 + i];
-    const item = vmpItems[i];
-    if (!row) continue;
-    const cells = row.getElementsByTagNameNS(W_NS, 'tc');
-    if (cells.length >= 3 && dataTemplateCells.length >= 3) {
-      if (item) {
-        applyCellFromTemplate(cells[0], dataTemplateCells[0], item.no);
-        applyCellFromTemplate(cells[1], dataTemplateCells[1], item.parameter);
-        applyCellFromTemplate(cells[2], dataTemplateCells[2], pickHasil(item), true);
-      } else {
-        applyCellFromTemplate(cells[0], dataTemplateCells[0], '', true);
-        applyCellFromTemplate(cells[1], dataTemplateCells[1], '', true);
-        applyCellFromTemplate(cells[2], dataTemplateCells[2], '', true);
-      }
-    }
-  }
-
-  // Fixed Imp rows 7-9 carry the first three items
-  for (let i = 0; i < 3; i++) {
-    const row = mRows[7 + i];
-    const item = impItems[i];
-    if (!row) continue;
-    const cells = row.getElementsByTagNameNS(W_NS, 'tc');
-    if (cells.length >= 3 && dataTemplateCells.length >= 3) {
-      if (item) {
-        applyCellFromTemplate(cells[0], dataTemplateCells[0], item.no);
-        applyCellFromTemplate(cells[1], dataTemplateCells[1], item.parameter);
-        applyCellFromTemplate(cells[2], dataTemplateCells[2], pickHasil(item), true);
-      } else {
-        applyCellFromTemplate(cells[0], dataTemplateCells[0], '', true);
-        applyCellFromTemplate(cells[1], dataTemplateCells[1], '', true);
-        applyCellFromTemplate(cells[2], dataTemplateCells[2], '', true);
-      }
-    }
-  }
+  fillDcGroup(3, 3, vmpItems, dataTemplateCells);
+  fillDcGroup(7, 3, impItems, dataTemplateCells);
 
   // 1.3 Voc & Irradiance String PV section
   if (!state.hidePVAnalisis) {
-  const vocHeaderRow = mRows[10];
-  if (vocHeaderRow && mRows.length > 6) {
-    const headerTemplateCells = mRows[6].getElementsByTagNameNS(W_NS, 'tc');
-    const cells = vocHeaderRow.getElementsByTagNameNS(W_NS, 'tc');
-    if (cells.length >= 3 && headerTemplateCells.length >= 3) {
-      applyCellFromTemplate(cells[0], headerTemplateCells[0], '1.3');
-      applyCellFromTemplate(cells[1], headerTemplateCells[1], 'Voc & Irradiance String PV');
-      applyCellFromTemplate(cells[2], headerTemplateCells[2], '', true);
+    const vocHeaderRow = mRows[10];
+    if (vocHeaderRow && mRows.length > 6) {
+      const headerTemplateCells = mRows[6].getElementsByTagNameNS(W_NS, 'tc');
+      const cells = vocHeaderRow.getElementsByTagNameNS(W_NS, 'tc');
+      if (cells.length >= 3 && headerTemplateCells.length >= 3) {
+        applyCellFromTemplate(cells[0], headerTemplateCells[0], '1.3');
+        applyCellFromTemplate(cells[1], headerTemplateCells[1], 'Voc & Irradiance String PV');
+        applyCellFromTemplate(cells[2], headerTemplateCells[2], '', true);
+      }
     }
-  }
-
-  const vocItemsOrdered = vocItems;
-  const dataTemplateCellsForVoc = dataTemplateCells;
-
-  for (let idx = 0; idx < 6; idx++) {
-    const rowIdx = 11 + idx;
-    const row = mRows[rowIdx];
-    if (!row) continue;
-    const cells = row.getElementsByTagNameNS(W_NS, 'tc');
-    if (cells.length < 3) continue;
-    const item = vocItemsOrdered[idx] || state.measurements.find((m) => m.id === `dc_voc_${idx + 1}`);
-    if (item && dataTemplateCellsForVoc && dataTemplateCellsForVoc.length >= 3) {
-      applyCellFromTemplate(cells[0], dataTemplateCellsForVoc[0], item.no);
-      applyCellFromTemplate(cells[1], dataTemplateCellsForVoc[1], item.parameter);
-      applyCellFromTemplate(cells[2], dataTemplateCellsForVoc[2], pickHasil(item), true);
-    }
-  }
+    const vocSlots = Array.from({ length: 6 }, (_, idx) =>
+      vocItems[idx] || state.measurements.find((m) => m.id === `dc_voc_${idx + 1}`)!
+    );
+    fillDcGroup(11, 6, vocSlots, dataTemplateCells);
   }
 
   // Custom String 4+ rows have no fixed template rows: clone a data row and
@@ -486,59 +517,32 @@ function updateMeasurementTable(tbl: Element, state: MaintenanceReportState, isA
       cCells[i].appendChild(doc.createElementNS(W_NS, 'w:p'));
     }
   };
-  const fillDcClone = (row: Element, no: string, parameter: string, hasil: string) => {
-    const cells = row.getElementsByTagNameNS(W_NS, 'tc');
-    if (cells.length >= 3 && dataTemplateCells.length >= 3) {
-      applyCellFromTemplate(cells[0], dataTemplateCells[0], no);
-      applyCellFromTemplate(cells[1], dataTemplateCells[1], parameter);
-      applyCellFromTemplate(cells[2], dataTemplateCells[2], hasil, true);
-    }
-  };
-  const insertAfter = (anchor: Element, clone: Element) => {
-    const parent = anchor.parentNode;
-    if (parent) parent.insertBefore(clone, anchor.nextSibling);
-  };
-
-  const vmpTemplateAnchor = mRows[5];
-  const impTemplateAnchor = mRows[9];
-  const vocLastAnchor = mRows[16];
-  const vocCloneSource = mRows[16];
-  if (vmpTemplateAnchor && vmpItems.length > 3) {
-    let anchor: Element = vmpTemplateAnchor;
-    for (let i = 3; i < vmpItems.length; i++) {
-      const item = vmpItems[i];
-      const clone = vmpTemplateAnchor.cloneNode(true) as Element;
-      fillDcClone(clone, item.no, item.parameter, pickHasil(item));
-      insertAfter(anchor, clone);
-      mergeAcSideDown(anchor, clone);
-      anchor = clone;
-    }
-  }
-
-  if (impTemplateAnchor && impItems.length > 3) {
-    let anchor: Element = impTemplateAnchor;
-    for (let i = 3; i < impItems.length; i++) {
-      const item = impItems[i];
-      const clone = impTemplateAnchor.cloneNode(true) as Element;
-      fillDcClone(clone, item.no, item.parameter, pickHasil(item));
-      insertAfter(anchor, clone);
-      mergeAcSideDown(anchor, clone);
-      anchor = clone;
-    }
-  }
-
-  if (!state.hidePVAnalisis && vocLastAnchor && vocItems.length > 6) {
-    let anchor: Element = vocLastAnchor;
-    if (vocCloneSource) {
-      for (let i = 6; i < vocItems.length; i++) {
-        const item = vocItems[i];
-        const clone = vocCloneSource.cloneNode(true) as Element;
-        fillDcClone(clone, item.no, item.parameter, pickHasil(item));
-        insertAfter(anchor, clone);
-        mergeAcSideDown(anchor, clone);
-        anchor = clone;
+  const appendExtraDcRows = (
+    templateAnchor: Element | undefined,
+    items: typeof vmpItems,
+    startOffset: number
+  ) => {
+    if (!templateAnchor || items.length <= startOffset) return;
+    let anchor = templateAnchor;
+    for (let i = startOffset; i < items.length; i++) {
+      const item = items[i];
+      const clone = templateAnchor.cloneNode(true) as Element;
+      const cells = clone.getElementsByTagNameNS(W_NS, 'tc');
+      if (cells.length >= 3 && dataTemplateCells.length >= 3) {
+        applyCellFromTemplate(cells[0], dataTemplateCells[0], item.no);
+        applyCellFromTemplate(cells[1], dataTemplateCells[1], item.parameter);
+        applyCellFromTemplate(cells[2], dataTemplateCells[2], pickHasil(item), true);
       }
+      anchor.parentNode?.insertBefore(clone, anchor.nextSibling);
+      mergeAcSideDown(anchor, clone);
+      anchor = clone;
     }
+  };
+
+  appendExtraDcRows(mRows[5], vmpItems, 3);
+  appendExtraDcRows(mRows[9], impItems, 3);
+  if (!state.hidePVAnalisis) {
+    appendExtraDcRows(mRows[16], vocItems, 6);
   }
 }
 
@@ -691,6 +695,7 @@ function updateComparisonTables(tables: HTMLCollectionOf<Element>, state: Mainte
   if (tables.length > 53) fillDcTable(tables[53]);
   if (tables.length > 56) fillDcTable(tables[56]);
 
+  const hideFreqGround = Boolean(state.hideAcFreqAndGround);
   if (tables.length > 54) {
     const t54 = tables[54];
     const t54Rows = t54.getElementsByTagNameNS(W_NS, 'tr');
@@ -704,7 +709,8 @@ function updateComparisonTables(tables: HTMLCollectionOf<Element>, state: Mainte
       if (row) {
         const cells = row.getElementsByTagNameNS(W_NS, 'tc');
         const item = state.measurements.find((m) => m.id === mId);
-        if (item?.excludeFromDocx) {
+        const isExcluded = Boolean(item?.excludeFromDocx) || (hideFreqGround && mId.startsWith('ac_freq'));
+        if (isExcluded) {
           acRowsToRemove.push(row);
         } else if (item && cells.length >= 4) {
           setTcText(cells[0], item.no);
@@ -717,7 +723,11 @@ function updateComparisonTables(tables: HTMLCollectionOf<Element>, state: Mainte
     // Custom AC rows appended after the fixed frequency row
     const fixedAcIds = new Set(compAcIds);
     const acExtras = state.measurements.filter(
-      (m) => m.id.startsWith('ac_') && !fixedAcIds.has(m.id) && !m.excludeFromDocx
+      (m) =>
+        m.id.startsWith('ac_') &&
+        !fixedAcIds.has(m.id) &&
+        !m.excludeFromDocx &&
+        !(hideFreqGround && m.id.startsWith('ac_freq'))
     );
     const acAnchorSrc = t54Rows[t54Rows.length - 1];
     if (acAnchorSrc && acExtras.length > 0) {
@@ -746,33 +756,35 @@ function updateComparisonTables(tables: HTMLCollectionOf<Element>, state: Mainte
 
   if (tables.length > 55) {
     const t55 = tables[55];
-    const t55Rows = t55.getElementsByTagNameNS(W_NS, 'tr');
-    const groundItems = state.measurements.filter((m) => m.id.startsWith('ground_') && !m.excludeFromDocx);
-    if (groundItems[0] && t55Rows.length >= 4) {
-      fillCompRow(t55Rows[3], groundItems[0].no, groundItems[0].parameter, groundItems[0].hasilBefore, groundItems[0].hasilAfter);
-    } else if (groundItems.length === 0 && t55Rows.length >= 4) {
-      t55Rows[3].parentNode?.removeChild(t55Rows[3]);
-    }
-    if (groundItems.length > 1 && t55Rows.length >= 4) {
-      let anchor: Element = t55Rows[3];
-      for (let i = 1; i < groundItems.length; i++) {
-        const item = groundItems[i];
-        const clone = (t55Rows[3] as Element).cloneNode(true) as Element;
-        fillCompRow(clone, item.no, item.parameter, item.hasilBefore, item.hasilAfter);
-        const parent = anchor.parentNode;
-        if (parent) parent.insertBefore(clone, anchor.nextSibling);
-        anchor = clone;
+    const groundItems = hideFreqGround
+      ? []
+      : state.measurements.filter((m) => m.id.startsWith('ground_') && !m.excludeFromDocx);
+    if (groundItems.length === 0) {
+      t55.parentNode?.removeChild(t55);
+    } else {
+      const t55Rows = t55.getElementsByTagNameNS(W_NS, 'tr');
+      if (t55Rows.length >= 4) {
+        fillCompRow(t55Rows[3], groundItems[0].no, groundItems[0].parameter, groundItems[0].hasilBefore, groundItems[0].hasilAfter);
+        let anchor: Element = t55Rows[3];
+        for (let i = 1; i < groundItems.length; i++) {
+          const item = groundItems[i];
+          const clone = (t55Rows[3] as Element).cloneNode(true) as Element;
+          fillCompRow(clone, item.no, item.parameter, item.hasilBefore, item.hasilAfter);
+          const parent = anchor.parentNode;
+          if (parent) parent.insertBefore(clone, anchor.nextSibling);
+          anchor = clone;
+        }
       }
+      const finalRows = t55.getElementsByTagNameNS(W_NS, 'tr');
+      const standards: string[] = [];
+      for (let r = 2; r < finalRows.length; r++) {
+        const cells = finalRows[r].getElementsByTagNameNS(W_NS, 'tc');
+        const paramText = cells.length >= 2 ? (cells[1].textContent || '').trim() : '';
+        const match = state.measurements.find((m) => m.parameter === paramText && m.id.startsWith('ground_'));
+        standards.push(match ? standardRefFor(match.id) : '');
+      }
+      appendStandardColumn(t55, standards);
     }
-    const finalRows = t55.getElementsByTagNameNS(W_NS, 'tr');
-    const standards: string[] = [];
-    for (let r = 2; r < finalRows.length; r++) {
-      const cells = finalRows[r].getElementsByTagNameNS(W_NS, 'tc');
-      const paramText = cells.length >= 2 ? (cells[1].textContent || '').trim() : '';
-      const match = state.measurements.find((m) => m.parameter === paramText && m.id.startsWith('ground_'));
-      standards.push(match ? standardRefFor(match.id) : '');
-    }
-    appendStandardColumn(t55, standards);
   }
 }
 
@@ -1495,6 +1507,7 @@ async function populateTemplatePhotos(
   for (const meta of PHOTO_SLOTS_CATALOG) {
     if (hiddenPhases.has(meta.phaseKey)) continue;
     const slot = state.photoSlots[meta.id];
+    if (slot?.excludeFromDocx) continue;
     const zipPath = `word/${meta.mediaTarget}`;
     const bytes = await resolveSlotBytes(slot, plBytes);
     zip.file(zipPath, bytes);
@@ -1681,7 +1694,7 @@ export async function exportReportToDocx(
 
   updateCoverAndLocationTables(tables, state);
   updateRealizationDatesTable(tables, state);
-  updatePhotoCaptionsAndDates(tables, state);
+  updatePhotoCaptionsAndDates(xmlDoc, tables, state);
   if (!hiddenPhases.has('physical')) updateChecklistTable(tables, state);
 
   if (!hiddenPhases.has('pre_measure') && tables.length > 25) updateMeasurementTable(tables[25], state, false);

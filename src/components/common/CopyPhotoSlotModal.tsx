@@ -11,6 +11,7 @@ import type { PhotoSlot } from '../../types/schema';
 import type { ReportSummary } from '../../context/reportContextInstance';
 import { useReport } from '../../context/useReport';
 import { mergeStateWithSlots } from '../../context/reportStateHelpers';
+import { PHOTO_PHASE_OPTIONS } from '../../constants/phases';
 import { ProjectFileSelect } from './ProjectFileSelect';
 import {
   type CopyPlacementMode,
@@ -33,13 +34,7 @@ interface CopyPhotoSlotModalProps {
   onClose: () => void;
 }
 
-const PHASE_OPTIONS: Array<{ key: PhotoSlot['phaseKey']; label: string }> = [
-  { key: 'general', label: 'I. Informasi Umum (Cover)' },
-  { key: 'physical', label: 'II.I. Pengecekan Kondisi Instalasi' },
-  { key: 'pre_measure', label: 'II.II. Pengukuran Pra Pembersihan' },
-  { key: 'cleaning', label: 'II.III. Pembersihan Panel Surya' },
-  { key: 'post_measure', label: 'II.IV. Pengukuran Pasca Pembersihan' },
-];
+const PHASE_OPTIONS = PHOTO_PHASE_OPTIONS;
 
 export const CopyPhotoSlotModal: React.FC<CopyPhotoSlotModalProps> = ({
   isOpen,

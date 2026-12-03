@@ -12,6 +12,7 @@ import { mergeStateWithSlots } from '../context/reportStateHelpers';
 import { createNewCustomSlot, insertSlotInMap } from '../context/slotOperations';
 import { applyCaptionToMeasurements } from './captionMeasurementSync';
 import { getDeviceId } from './deviceIdentity';
+import { sanitizeStateForSave } from './reportApi';
 
 export type TargetEnvironment = 'local' | 'prod';
 export type CopyPlacementMode = 'overwrite' | 'insert';
@@ -199,22 +200,6 @@ export async function uploadSlotImageToApi(
   return String(data.imagePath);
 }
 
-function sanitizeSlotsForApiSave(slots: Record<string, PhotoSlot>): Record<string, PhotoSlot> {
-  const clean: Record<string, PhotoSlot> = {};
-  for (const [id, slot] of Object.entries(slots)) {
-    if (slot.imagePath) {
-      clean[id] = {
-        ...slot,
-        imageDataUrl: undefined,
-        rawImageDataUrl: undefined,
-      };
-    } else {
-      clean[id] = slot;
-    }
-  }
-  return clean;
-}
-
 export function buildUpdatedTargetState(
   baseState: MaintenanceReportState,
   params: {
@@ -400,10 +385,7 @@ export async function copyPhotoSlotToRemoteReport(params: {
     now,
   });
 
-  const stateToSave: MaintenanceReportState = {
-    ...built.nextState,
-    photoSlots: sanitizeSlotsForApiSave(built.nextState.photoSlots),
-  };
+  const stateToSave = sanitizeStateForSave(built.nextState);
 
   const saveRes = await fetch(apiEndpoint, {
     method: 'POST',

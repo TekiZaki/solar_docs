@@ -39,6 +39,7 @@ export function useReportSync(
   );
   const [state, setState] = useState<MaintenanceReportState>(createDefaultState);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
 
   const stateRef = useRef<MaintenanceReportState>(state);
@@ -60,6 +61,7 @@ export function useReportSync(
     stateRef.current = next;
     setState(next);
     dirtyRef.current = false;
+    setHasUnsavedChanges(false);
   }, []);
 
   const applyUpdate = useCallback((fn: (prev: MaintenanceReportState) => MaintenanceReportState) => {
@@ -69,6 +71,7 @@ export function useReportSync(
     setState(next);
     revisionRef.current += 1;
     dirtyRef.current = true;
+    setHasUnsavedChanges(true);
     setSaveStatus('unsaved');
   }, []);
 
@@ -81,8 +84,10 @@ export function useReportSync(
     if (ok) {
       if (revisionRef.current === revisionAtStart) {
         dirtyRef.current = false;
+        setHasUnsavedChanges(false);
         setSaveStatus('saved');
       } else {
+        setHasUnsavedChanges(true);
         setSaveStatus('unsaved');
       }
       setLastSavedAt(new Date().toLocaleTimeString('id-ID'));
@@ -164,7 +169,7 @@ export function useReportSync(
     saveStatus,
     setSaveStatus,
     lastSavedAt,
-    hasUnsavedChanges: dirtyRef.current,
+    hasUnsavedChanges,
     applyUpdate,
     replaceState,
     loadReport,

@@ -11,7 +11,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import type {
   MaintenancePhaseKey, MaintenanceReportState, LocationInfo, RealizationDate, PhotoSlot,
   ChecklistItem, ElectricalMeasurement, PVDatasheet, STCDataRow,
-  DamageItem, TechnicalRecommendationItem, RecommendationItem,
+  DamageItem, TechnicalRecommendationItem,
 } from '../types/schema';
 import { DEFAULT_LOCATION, DEFAULT_REALIZATION_DATES } from '../constants/defaultData';
 import { calculateSTCDeviation } from '../lib/calculations';
@@ -330,116 +330,86 @@ export const ReportProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }));
   };
 
-  const addDamage = () => {
+  const appendListItem = <K extends 'damages' | 'technicalRecommendations'>(
+    key: K,
+    buildItem: (nextNo: string, prev: MaintenanceReportState) => NonNullable<MaintenanceReportState[K]>[number]
+  ) => {
     applyUpdate((prev) => {
-      const newId = `dmg_${Date.now()}`;
-      const nextNo = (prev.damages.length + 1).toString();
-      const newItem: DamageItem = {
-        id: newId,
-        no: nextNo,
-        lokasi: prev.location.lokasi || '',
-        kerusakanDiLokasi: '',
-        perbaikanYangDilakukan: '',
-        updateKerusakan: '',
-      };
-      return { ...prev, damages: [...prev.damages, newItem] };
+      const current = (prev[key] || []) as NonNullable<MaintenanceReportState[K]>;
+      const nextItem = buildItem(String(current.length + 1), prev);
+      return { ...prev, [key]: [...current, nextItem] };
     });
   };
 
-  const updateDamage = (id: string, fields: Partial<DamageItem>) => {
-    applyUpdate((prev) => ({
-      ...prev,
-      damages: prev.damages.map((d) => (d.id === id ? { ...d, ...fields } : d)),
-    }));
+  const updateListItem = <K extends 'damages' | 'technicalRecommendations'>(
+    key: K,
+    id: string,
+    fields: Partial<NonNullable<MaintenanceReportState[K]>[number]>
+  ) => {
+    applyUpdate((prev) => {
+      const current = (prev[key] || []) as Array<{ id: string }>;
+      return {
+        ...prev,
+        [key]: current.map((item) => (item.id === id ? { ...item, ...fields } : item)),
+      };
+    });
   };
 
-  const deleteDamage = (id: string) => {
-    applyUpdate((prev) => ({
-      ...prev,
-      damages: prev.damages.filter((d) => d.id !== id),
-    }));
+  const deleteListItem = <K extends 'damages' | 'technicalRecommendations'>(key: K, id: string) => {
+    applyUpdate((prev) => {
+      const current = (prev[key] || []) as Array<{ id: string }>;
+      return {
+        ...prev,
+        [key]: current.filter((item) => item.id !== id),
+      };
+    });
   };
+
+  const addDamage = () =>
+    appendListItem('damages', (no, prev) => ({
+      id: `dmg_${Date.now()}`,
+      no,
+      lokasi: prev.location.lokasi || '',
+      kerusakanDiLokasi: '',
+      perbaikanYangDilakukan: '',
+      updateKerusakan: '',
+    }));
+
+  const updateDamage = (id: string, fields: Partial<DamageItem>) =>
+    updateListItem('damages', id, fields);
+
+  const deleteDamage = (id: string) => deleteListItem('damages', id);
 
   const setDamages = (damages: DamageItem[]) => {
-    applyUpdate((prev) => ({
-      ...prev,
-      damages,
-    }));
+    applyUpdate((prev) => ({ ...prev, damages }));
   };
 
-  const addTechnicalRecommendation = () => {
-    applyUpdate((prev) => {
-      const current = prev.technicalRecommendations || [];
-      const newId = `tech_rec_${Date.now()}`;
-      const nextNo = (current.length + 1).toString();
-      const newItem: TechnicalRecommendationItem = {
-        id: newId,
-        no: nextNo,
-        parameterTemuan: '',
-        rekomendasiTeknis: '',
-      };
-      return { ...prev, technicalRecommendations: [...current, newItem] };
-    });
-  };
+  const addTechnicalRecommendation = () =>
+    appendListItem('technicalRecommendations', (no) => ({
+      id: `tech_rec_${Date.now()}`,
+      no,
+      parameterTemuan: '',
+      rekomendasiTeknis: '',
+    }));
 
   const updateTechnicalRecommendation = (
     id: string,
     fields: Partial<TechnicalRecommendationItem>
-  ) => {
-    applyUpdate((prev) => ({
-      ...prev,
-      technicalRecommendations: (prev.technicalRecommendations || []).map((r) =>
-        r.id === id ? { ...r, ...fields } : r
-      ),
-    }));
-  };
+  ) => updateListItem('technicalRecommendations', id, fields);
 
-  const deleteTechnicalRecommendation = (id: string) => {
-    applyUpdate((prev) => ({
-      ...prev,
-      technicalRecommendations: (prev.technicalRecommendations || []).filter((r) => r.id !== id),
-    }));
-  };
+  const deleteTechnicalRecommendation = (id: string) =>
+    deleteListItem('technicalRecommendations', id);
 
   const setTechnicalRecommendations = (items: TechnicalRecommendationItem[]) => {
-    applyUpdate((prev) => ({
-      ...prev,
-      technicalRecommendations: items,
-    }));
-  };
-
-  const addRecommendation = () => {
-    applyUpdate((prev) => {
-      const newId = `rec_${Date.now()}`;
-      const nextNo = (prev.recommendations.length + 1).toString();
-      const newItem: RecommendationItem = {
-        id: newId,
-        no: nextNo,
-        lokasi: prev.location.lokasi || '',
-        kerusakanDiLokasi: '',
-        updateKerusakan: '',
-        rekomendasi: '',
-      };
-      return { ...prev, recommendations: [...prev.recommendations, newItem] };
-    });
-  };
-
-  const updateRecommendation = (id: string, fields: Partial<RecommendationItem>) => {
-    applyUpdate((prev) => ({
-      ...prev,
-      recommendations: prev.recommendations.map((r) => (r.id === id ? { ...r, ...fields } : r)),
-    }));
-  };
-
-  const deleteRecommendation = (id: string) => {
-    applyUpdate((prev) => ({
-      ...prev,
-      recommendations: prev.recommendations.filter((r) => r.id !== id),
-    }));
+    applyUpdate((prev) => ({ ...prev, technicalRecommendations: items }));
   };
 
   const setHidePVAnalisis = (hide: boolean) => {
     applyUpdate((prev) => ({ ...prev, hidePVAnalisis: hide }));
+  };
+
+  const setHideAcFreqAndGround = (hide: boolean) => {
+    applyUpdate((prev) => ({ ...prev, hideAcFreqAndGround: hide }));
   };
 
   const setHideFieldComparisonTable = (hide: boolean) => {
@@ -645,10 +615,8 @@ export const ReportProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addDamage,
         updateDamage,
         deleteDamage, setDamages, addTechnicalRecommendation, updateTechnicalRecommendation, deleteTechnicalRecommendation, setTechnicalRecommendations,
-        addRecommendation,
-        updateRecommendation,
-        deleteRecommendation,
         setHidePVAnalisis,
+        setHideAcFreqAndGround,
         setHideFieldComparisonTable,
         setPhaseHidden,
         setCustomFileName,
